@@ -1,0 +1,32 @@
+# Miner-polling benchmark: a second, isolated copy of the dev sim stack.
+# Used by bench-up.sh with compose.yml + compose.dev.yml under the project name
+# ipc-bench, so it has its own Influx volume, storage folder and ports and never
+# touches the dev stack. See setpoint/tools/sims/bench_report.py for results.
+services:
+  sim-netns:
+    # Only the project network: the cloud network has its own "influxdb".
+    networks: !override
+      - default
+
+  site-agent:
+    environment:
+      SITE_AGENT_DEV_TOOLS: "0"
+    # No code reloader: it adds a watcher process to every measurement.
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+
+  modbus-sim:
+    environment:
+      SIM_VFD_UNITS: ${BENCH_VFD_UNITS:-1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20}
+
+  fake-miner-fleet:
+    # Check the bench listener. Hung replies are intentional in this workload.
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.100.1.1/4028"]
+    environment:
+      # Field-like miner API behavior (fake_cgminer_fleet.ApiRealism).
+      SIM_MINER_LATENCY_MS: ${BENCH_LATENCY_MS:-150}
+      SIM_MINER_LATENCY_SIGMA: ${BENCH_LATENCY_SIGMA:-0.6}
+      SIM_MINER_HANG_SHARE: ${BENCH_HANG_SHARE:-0.02}
+      SIM_MINER_REPLY_BYTES: ${BENCH_REPLY_BYTES:-4000}
+      SIM_MINER_IDENTITY: ${BENCH_IDENTITY:-1}
+      SIM_MINER_MODEL_INTERVAL_S: ${BENCH_MODEL_INTERVAL_S:-5}
